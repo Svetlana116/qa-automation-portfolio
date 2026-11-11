@@ -1,0 +1,19 @@
+scenario: Largest allowed unit price is accepted
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: YACHT, unitPrice: 1000000.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 1000000.00
+    discount: 0.00
+    tax: 190000.00      # 19% of 1000000.00
+    shipping: 0.00
+    total: 1190000.00

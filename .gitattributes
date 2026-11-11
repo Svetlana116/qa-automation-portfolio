@@ -1,0 +1,13 @@
+* text=auto
+
+# Shell scripts must keep LF: they are written on Windows and executed on Linux in CI.
+gradlew text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+*.bat text eol=crlf
+
+*.jar binary
+*.png binary

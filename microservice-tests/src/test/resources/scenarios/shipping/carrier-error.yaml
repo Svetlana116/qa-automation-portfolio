@@ -1,0 +1,15 @@
+scenario: Carrier answering with an error makes the quote unavailable
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { status: 500 }
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 1 }
+expect:
+  status: 503
+  error: CARRIER_UNAVAILABLE
+  carrierCalls: 1

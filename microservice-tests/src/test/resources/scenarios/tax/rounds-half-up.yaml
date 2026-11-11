@@ -1,0 +1,19 @@
+scenario: Tax ending in exactly half a cent is rounded up
+rule: tax
+prepare:
+  taxRates:
+    - { region: XA, ratePercent: 5 }
+  carrier:
+    XA: { amount: 4.99 }
+request:
+  region: XA
+  items:
+    - { sku: MUG, unitPrice: 10.50, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 10.50
+    discount: 0.00
+    tax: 0.53         # 5% of 10.50 = 0.525 -> half up -> 0.53 (banker's rounding would give 0.52)
+    shipping: 4.99
+    total: 16.02      # 10.50 + 0.53 + 4.99

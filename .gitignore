@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Kotlin
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+out/
+.vscode/
+
+# Reports
+allure-results/
+allure-report/
+
+# Local configuration (see .env.example)
+.env
+
+# OS
+.DS_Store
+Thumbs.db

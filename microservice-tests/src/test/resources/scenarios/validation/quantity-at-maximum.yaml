@@ -1,0 +1,19 @@
+scenario: Largest allowed quantity is accepted
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: STICKER, unitPrice: 0.10, quantity: 1000 }
+expect:
+  status: 200
+  quote:
+    subtotal: 100.00  # 0.10 x 1000
+    discount: 0.00
+    tax: 19.00        # 19% of 100.00
+    shipping: 0.00    # 100.00 >= 100.00
+    total: 119.00

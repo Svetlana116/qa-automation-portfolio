@@ -1,0 +1,20 @@
+scenario: Order exactly at the threshold ships for free without asking the carrier
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: LAMP, unitPrice: 100.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 100.00
+    discount: 0.00
+    tax: 19.00        # 19% of 100.00
+    shipping: 0.00    # 100.00 >= 100.00, the threshold is inclusive
+    total: 119.00
+  carrierCalls: 0

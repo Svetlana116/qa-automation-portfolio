@@ -1,0 +1,15 @@
+scenario: Request without the items field is rejected
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+expect:
+  status: 400
+  error: VALIDATION_FAILED
+  violations:
+    - "items must contain at least one item"
+  carrierCalls: 0

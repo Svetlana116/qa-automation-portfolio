@@ -1,0 +1,14 @@
+scenario: Carrier answering slower than the timeout makes the quote unavailable
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99, delayMs: 3000 }   # the service waits 2 s (pricing.carrier.timeout)
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 1 }
+expect:
+  status: 503
+  error: CARRIER_UNAVAILABLE

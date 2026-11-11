@@ -1,0 +1,19 @@
+scenario: Tax rate with a fractional percentage
+rule: tax
+prepare:
+  taxRates:
+    - { region: US-CA, ratePercent: 7.25 }
+  carrier:
+    US-CA: { amount: 4.99 }
+request:
+  region: US-CA
+  items:
+    - { sku: MUG, unitPrice: 80.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 80.00
+    discount: 0.00
+    tax: 5.80         # 7.25% of 80.00 = 5.8000
+    shipping: 4.99
+    total: 90.79      # 80.00 + 5.80 + 4.99

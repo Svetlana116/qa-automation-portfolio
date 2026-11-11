@@ -1,0 +1,20 @@
+scenario: Order with free shipping is quoted even when the carrier is down
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { status: 500 }
+request:
+  region: DE
+  items:
+    - { sku: LAMP, unitPrice: 150.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 150.00
+    discount: 0.00
+    tax: 28.50        # 19% of 150.00
+    shipping: 0.00    # 150.00 >= 100.00 -> the carrier is not asked at all
+    total: 178.50
+  carrierCalls: 0

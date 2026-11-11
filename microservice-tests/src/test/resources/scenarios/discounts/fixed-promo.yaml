@@ -1,0 +1,22 @@
+scenario: Fixed promo code takes its amount off the subtotal
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: MINUS15, kind: FIXED, amount: 15, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: MINUS15
+  items:
+    - { sku: MUG, unitPrice: 20.00, quantity: 3 }
+expect:
+  status: 200
+  quote:
+    subtotal: 60.00   # 20.00 x 3
+    discount: 15.00   # fixed amount, smaller than the subtotal
+    tax: 8.55         # 19% of 45.00
+    shipping: 4.99
+    total: 58.54      # 45.00 + 8.55 + 4.99

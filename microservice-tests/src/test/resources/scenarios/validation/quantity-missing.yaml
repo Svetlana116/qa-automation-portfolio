@@ -1,0 +1,17 @@
+scenario: Item without a quantity is rejected
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 10.00 }
+expect:
+  status: 400
+  error: VALIDATION_FAILED
+  violations:
+    - "items[0].quantity is required"
+  carrierCalls: 0

@@ -1,0 +1,22 @@
+scenario: Percent promo code takes a share of the subtotal
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: SAVE10, kind: PERCENT, amount: 10, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: SAVE10
+  items:
+    - { sku: MUG, unitPrice: 12.50, quantity: 4 }
+expect:
+  status: 200
+  quote:
+    subtotal: 50.00   # 12.50 x 4
+    discount: 5.00    # 10% of 50.00
+    tax: 8.55         # 19% of (50.00 - 5.00) = 19% of 45.00
+    shipping: 4.99    # 45.00 < 100.00 -> carrier rate
+    total: 58.54      # 45.00 + 8.55 + 4.99

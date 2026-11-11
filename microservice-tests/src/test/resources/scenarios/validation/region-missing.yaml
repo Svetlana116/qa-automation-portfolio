@@ -1,0 +1,16 @@
+scenario: Request without a region is rejected
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 1 }
+expect:
+  status: 400
+  error: VALIDATION_FAILED
+  violations:
+    - "region is required"
+  carrierCalls: 0

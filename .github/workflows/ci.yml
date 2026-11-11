@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # Once a day: catches breakage caused by the outside world (runner image, browser, base images).
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      demo_failure:
+        description: "Include the intentionally failing demo tests (the run goes red; the report is kept as an artifact only)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only by default; the one job that publishes the report asks for more.
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "25"
+  # Gradle reads this as the project property "demoFailure" (see buildSrc test conventions).
+  ORG_GRADLE_PROJECT_demoFailure: ${{ inputs.demo_failure || false }}
+
+jobs:
+  lint:
+    name: Code style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew ktlintCheck --no-daemon --console=plain
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan the whole history with gitleaks
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --redact --verbose
+
+  api:
+    name: API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Start Petstore and Restful-Booker
+        run: docker compose up -d --wait petstore restful-booker
+      - run: ./gradlew :core:test :api-tests:test --no-daemon --console=plain
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --tail 200
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-results-api-tests
+          path: api-tests/build/allure-results
+          if-no-files-found: error
+
+  ui:
+    name: UI tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Start Juice Shop
+        run: docker compose up -d --wait juice-shop
+      # Headless Chrome preinstalled on the runner; Selenium Manager fetches the matching driver.
+      - run: ./gradlew :ui-tests:test --no-daemon --console=plain
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --tail 200
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-results-ui-tests
+          path: ui-tests/build/allure-results
+          if-no-files-found: error
+
+  microservice:
+    name: Microservice tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      # No docker compose here: the tests build the service image and start it with Testcontainers.
+      - run: ./gradlew :microservice-tests:test --no-daemon --console=plain
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-results-microservice-tests
+          path: microservice-tests/build/allure-results
+          if-no-files-found: error
+
+  report:
+    name: Allure report
+    needs: [api, ui, microservice]
+    # Build the report from whatever the test jobs produced, also when some of them failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # Only a regular run of main may replace the public report. Pull requests and
+      # demo-failure runs keep their report as an artifact, so the public one stays green.
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results-api-tests
+          path: api-tests/build/allure-results
+        continue-on-error: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results-ui-tests
+          path: ui-tests/build/allure-results
+        continue-on-error: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results-microservice-tests
+          path: microservice-tests/build/allure-results
+        continue-on-error: true
+
+      - name: Fetch the previous report for trend history
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: previous-report
+        continue-on-error: true
+      - name: Carry the history over
+        run: |
+          if [ -d previous-report/history ]; then
+            mkdir -p api-tests/build/allure-results/history
+            cp -r previous-report/history/. api-tests/build/allure-results/history/
+          else
+            echo "No previous history: this report starts the trend."
+          fi
+
+      - name: Generate the report
+        run: ./gradlew allureReport --no-daemon --console=plain
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: build/reports/allure-report/allureReport
+          if-no-files-found: error
+
+      - name: Publish to GitHub Pages
+        if: ${{ env.PUBLISH == 'true' }}
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/reports/allure-report/allureReport
+
+      - name: Summary
+        run: |
+          if [ "$PUBLISH" = "true" ]; then
+            pages_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+            echo "### Allure report published: ${pages_url}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Allure report: download the \`allure-report\` artifact of this run" >> "$GITHUB_STEP_SUMMARY"
+            echo "It is not published to GitHub Pages for pull requests, branches and demo-failure runs." >> "$GITHUB_STEP_SUMMARY"
+          fi

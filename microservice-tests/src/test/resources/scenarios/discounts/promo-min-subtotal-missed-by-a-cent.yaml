@@ -1,0 +1,17 @@
+scenario: Promo code is rejected when the subtotal is one cent below its minimum
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: BIG10, kind: PERCENT, amount: 10, minSubtotal: 50.00, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: BIG10
+  items:
+    - { sku: MUG, unitPrice: 49.99, quantity: 1 }
+expect:
+  status: 422
+  error: PROMO_MIN_SUBTOTAL_NOT_REACHED

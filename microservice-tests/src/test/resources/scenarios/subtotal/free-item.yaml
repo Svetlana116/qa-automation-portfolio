@@ -1,0 +1,19 @@
+scenario: Item with a zero price is allowed and adds nothing
+rule: subtotal
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: SAMPLE, unitPrice: 0.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 0.00    # 0.00 x 1
+    discount: 0.00
+    tax: 0.00         # 19% of 0.00
+    shipping: 4.99    # 0.00 < 100.00 -> carrier rate
+    total: 4.99

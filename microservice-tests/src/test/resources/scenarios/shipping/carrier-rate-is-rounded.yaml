@@ -1,0 +1,19 @@
+scenario: Carrier rate with more than two decimals is rounded half up
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.995 }
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 10.00
+    discount: 0.00
+    tax: 1.90         # 19% of 10.00
+    shipping: 5.00    # 4.995 -> half up -> 5.00
+    total: 16.90

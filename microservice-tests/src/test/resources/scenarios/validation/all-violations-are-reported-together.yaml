@@ -1,0 +1,20 @@
+scenario: Every violation of a request is reported in one response
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 0 }
+    - { unitPrice: -5.00, quantity: 1 }
+expect:
+  status: 400
+  error: VALIDATION_FAILED
+  violations:
+    - "region is required"
+    - "items[0].quantity must be at least 1"
+    - "items[1].sku is required"
+    - "items[1].unitPrice must not be negative"
+  carrierCalls: 0

@@ -1,0 +1,23 @@
+scenario: Promo code is still active on its last day
+rule: discount
+# "Today" in the service is 2030-01-15.
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: SAVE10, kind: PERCENT, amount: 10, validFrom: 2030-01-01, validUntil: 2030-01-15 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: SAVE10
+  items:
+    - { sku: MUG, unitPrice: 50.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 50.00
+    discount: 5.00
+    tax: 8.55
+    shipping: 4.99
+    total: 58.54

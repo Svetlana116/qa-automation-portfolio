@@ -1,0 +1,22 @@
+scenario: Fixed discount is capped at the subtotal and never makes the order negative
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: MINUS15, kind: FIXED, amount: 15, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: MINUS15
+  items:
+    - { sku: PEN, unitPrice: 8.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 8.00
+    discount: 8.00    # min(15.00, 8.00)
+    tax: 0.00         # 19% of 0.00
+    shipping: 4.99    # 0.00 < 100.00 -> carrier rate; shipping is not discounted
+    total: 4.99

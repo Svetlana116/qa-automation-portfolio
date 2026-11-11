@@ -1,0 +1,19 @@
+scenario: Region with a zero rate pays no tax
+rule: tax
+prepare:
+  taxRates:
+    - { region: ZZ, ratePercent: 0 }
+  carrier:
+    ZZ: { amount: 7.50 }
+request:
+  region: ZZ
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 2 }
+expect:
+  status: 200
+  quote:
+    subtotal: 20.00
+    discount: 0.00
+    tax: 0.00         # 0% of 20.00
+    shipping: 7.50    # carrier rate of region ZZ
+    total: 27.50

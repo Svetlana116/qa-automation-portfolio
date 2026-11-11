@@ -1,0 +1,20 @@
+scenario: Order one cent above the threshold ships for free
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: LAMP, unitPrice: 100.01, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 100.01
+    discount: 0.00
+    tax: 19.00        # 19% of 100.01 = 19.0019 -> 19.00
+    shipping: 0.00
+    total: 119.01
+  carrierCalls: 0
