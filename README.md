@@ -20,7 +20,11 @@ somebody else's public host.
 | [`api-tests`](api-tests) | REST API | Swagger Petstore v3, Restful-Booker | Rest Assured, DTOs generated from OpenAPI, JSON Schema |
 | [`ui-tests`](ui-tests) | Web UI | OWASP Juice Shop | Selenide, Page Object, headless Chrome |
 | [`microservice-tests`](microservice-tests) | Business calculations and integrations | [`pricing-service`](pricing-service) (this repository) | Resource-driven scenarios, Testcontainers, WireMock |
-| [`core`](core) | — | — | Shared test infrastructure used by the three modules |
+| [`core`](core) | Shared infrastructure | Configuration, cleanup, and data utilities | JUnit; included in Allure |
+| [`mutation-tests`](mutation-tests) | Can pricing scenarios detect realistic faults? | Three isolated, deliberately changed provider builds | Existing business assertions with unchanged fixtures |
+| [`contract-tests`](contract-tests) | Checkout ↔ pricing HTTP compatibility | Consumer client and the real pricing service | Local Pact generation, provider replay, incompatible-contract control |
+| [`ai-quality`](ai-quality) | Are structured test-result claims supported? | Offline examples and independent raw JUnit evidence | Deterministic verification; no live agent or API |
+| [`quality-gate`](quality-gate) | Is this report complete and current? | Four Gradle modules and the generated HTML | JUnit/Allure cross-check and publication controls |
 
 ## Stack
 
@@ -65,7 +69,7 @@ flowchart LR
     ms -.-> wm
     pricing -. "built into" .-> pricingc
 
-    api & ui & ms --> allure["One Allure report<br/>epics: API · UI · Microservice"]
+    core & api & ui & ms --> allure["One Allure report<br/>core · API · UI · microservice"]
 ```
 
 ## Run it in two minutes
@@ -125,28 +129,18 @@ Why things are built this way: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, once a day, and on demand:
 
-- `lint` (ktlint) and `secret-scan` (gitleaks over the whole history);
-- `api`, `ui`, `microservice` in parallel, each uploading its Allure results;
-- `report` merges the results into one Allure report with trend history and publishes it to
-  GitHub Pages for runs of `main`. Pull requests and demo runs keep the report as an artifact.
+- The Gradle jobs record JUnit and Allure evidence for the core, API, UI and pricing integration suites.
+- Separate jobs run code style, secret scanning, offline evidence controls, the Pact pair and the pricing mutation campaign. These checks have their own results and are **not added** to the Gradle test count.
+- The report compares the commit, run and attempt, module inventory, unmodified raw files, suite counts and skip budgets. Its final Allure statistics must match raw results; inspect `evidence.json` in the report. Ambiguous retries are rejected rather than counted as a clean run.
+- Only a successful non-demo push or scheduled run for the current `main` SHA can deploy. Branches and pull requests cannot deploy. Missing or contradictory evidence fails the gate and the previous public report stays in place. On a partial rerun, use **Re-run all jobs** to produce one coherent attempt.
 
-A failing test fails its job. The only retry is a single one for UI tests, and a test that needed it
-is marked flaky in the report.
+### Demonstrate a failure
 
-### What a failure looks like
+Start a manual run with **demo_failure** checked, or run `./gradlew test -PdemoFailure=true`. Two intentionally failing tests (API and UI) demonstrate diagnostic attachments. Raw test artifacts stay available; a demo run can produce a downloadable report if its evidence reconciles, but never replaces the public one.
 
-Two tests tagged `demo-failure` fail on purpose, one API and one UI, to show a red report: steps,
-request and response, screenshot, page source. They are excluded from every normal run. Start the
-workflow manually with **demo_failure** checked, or run `./gradlew test -PdemoFailure=true`. That
-run is red by design and its report is not published.
+### Publishing setup (repository owner, once after adopting this workflow)
 
-### One-time repository setup
-
-1. **Settings → Actions → General → Workflow permissions**: keep *Read repository contents*; the
-   `report` job requests write access for itself.
-2. Push to `main` and wait for the first run: it creates the `gh-pages` branch.
-3. **Settings → Pages → Build and deployment**: source *Deploy from a branch*, branch `gh-pages`,
-   folder `/ (root)`.
+Keep default workflow permissions read-only. In **Settings → Pages → Build and deployment → Source** select **GitHub Actions** and restrict the `github-pages` deployment environment to `main`. The publishing job alone requests Pages write and OIDC permissions. Retain the existing site until a green run deploys; there is no need to delete the historical branch. See [GitHub's publishing-source guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ## Known limits
 

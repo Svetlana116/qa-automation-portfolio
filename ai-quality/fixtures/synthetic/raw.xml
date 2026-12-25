@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Example" tests="3" failures="1" errors="0" skipped="1">
+  <testcase classname="Example" name="a"/>
+  <testcase classname="Example" name="b"><failure message="synthetic assertion"/></testcase>
+  <testcase classname="Example" name="c"><skipped/></testcase>
+</testsuite>

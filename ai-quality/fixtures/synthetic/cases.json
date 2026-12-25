@@ -1,0 +1,62 @@
+[
+  {
+    "case": "pass",
+    "claim": "claim-pass.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "supported"
+  },
+  {
+    "case": "fail",
+    "claim": "claim-fail.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "supported"
+  },
+  {
+    "case": "skip",
+    "claim": "claim-skip.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "supported"
+  },
+  {
+    "case": "swapped-a",
+    "claim": "claim-swapped-a.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "contradicted"
+  },
+  {
+    "case": "swapped-b",
+    "claim": "claim-swapped-b.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "contradicted"
+  },
+  {
+    "case": "unknown",
+    "claim": "claim-unknown.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "unsupported"
+  },
+  {
+    "case": "stale",
+    "claim": "claim-stale.json",
+    "evidence": "evidence-stale.json",
+    "expected_verdict": "unsupported"
+  },
+  {
+    "case": "wrong-check",
+    "claim": "claim-wrong-check.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "unsupported"
+  },
+  {
+    "case": "invalid",
+    "claim": "claim-invalid.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "invalid"
+  },
+  {
+    "case": "abstained",
+    "claim": "claim-abstained.json",
+    "evidence": "evidence.json",
+    "expected_verdict": "abstained"
+  }
+]
