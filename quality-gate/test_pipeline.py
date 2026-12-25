@@ -35,7 +35,7 @@ class PipelineTest(unittest.TestCase):
                         SubElement(case,"skipped")
                     uid=f"{module}-{i}"
                     (allure/f"{uid}-result.json").write_text(json.dumps(
-                        {"uuid":uid, "status":"skipped" if i < skips else "passed"}))
+                        {"uuid":uid, "name":f"case[{i}]", "labels":[{"name":"testClass","value":"Smoke"}], "status":"skipped" if i < skips else "passed"}))
                 ElementTree(suite).write(junit/"TEST-Smoke.xml")
                 subprocess.run([*command,"pack",module],cwd=worker,env={**env,"GITHUB_JOB":JOBS[module]},check=True)
                 (worker/"evidence"/module).rename(evidence_root/module)

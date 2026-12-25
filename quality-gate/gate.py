@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -41,6 +42,34 @@ def stamp(root, module, identity, demo):
     write(root / "manifest.json", {"module": module, "job": JOBS[module], **identity, "demo": demo, "files": files(root)})
 
 
+def allure_identity(data):
+    """Return exact Gradle testcase identity, stripping only a validated JUnit template prefix."""
+    labels = data.get("labels", [])
+    classes = [entry["value"] for entry in labels if entry["name"] == "testClass"]
+    require(len(classes) == 1 and isinstance(classes[0], str) and bool(classes[0]),
+            "missing or ambiguous Allure testClass label")
+    classname, name = classes[0], data.get("name")
+    require(isinstance(name, str) and bool(name), "missing Allure test name")
+    unique = [entry["value"] for entry in data.get("parameters", []) if entry["name"] == "UniqueId"]
+    if not unique:
+        return (classname, name), None
+    methods = [entry["value"] for entry in labels if entry["name"] == "testMethod"]
+    require(len(unique) == 1 and isinstance(unique[0], str) and
+            len(methods) == 1 and isinstance(methods[0], str) and bool(methods[0]),
+            "ambiguous JUnit template metadata")
+    method = methods[0]
+    template = re.fullmatch(
+        r"\[engine:junit-jupiter\]/\[class:" + re.escape(classname) +
+        r"\]/\[test-template:" + re.escape(method) +
+        r"\(([^)]*)\)\]/\[test-template-invocation:#[1-9][0-9]*\]", unique[0])
+    require(template is not None, "unsupported JUnit template identity")
+    types = template.group(1)
+    signature = ", ".join(re.split(r"[.$]", t.strip())[-1] for t in types.split(",")) if types else ""
+    prefix = f"{method}({signature}) "
+    require(name.startswith(prefix) and len(name) > len(prefix), "unmatched JUnit template display prefix")
+    return (classname, name[len(prefix):]), unique[0]
+
+
 def collect(base, identity, demo):
     seen, by_module, aggregate = set(), {}, Counter()
     require({p.name for p in base.iterdir()} == set(MODULES), "missing or extra module evidence")
@@ -48,27 +77,37 @@ def collect(base, identity, demo):
         root = base / module
         expected = {"module": module, "job": JOBS[module], **identity, "demo": demo, "files": files(root)}
         require(read(root / "manifest.json") == expected, f"{module}: provenance or file inventory mismatch")
-        junit, ids = Counter(), set()
+        junit, junit_statuses = Counter(), {}
         for p in sorted((root / "test-results/test").glob("TEST-*.xml")):
             suite = ET.parse(p).getroot()
             cases = suite.findall("testcase")
             require(len(cases) == int(suite.attrib["tests"]), f"{p}: incomplete suite")
             for case in cases:
                 key = (case.attrib["classname"], case.attrib["name"])
-                require(key not in ids, f"{module}: duplicate JUnit test {key}")
-                ids.add(key)
+                require(key not in junit_statuses, f"{module}: duplicate JUnit test {key}")
                 terminals = [c.tag for c in case if c.tag in {"skipped", "failure", "error"}]
                 require(len(terminals) <= 1, f"{p}: ambiguous terminal result")
                 status = ("skipped" if case.find("skipped") is not None else
                           "failed" if any(case.find(t) is not None for t in ("failure", "error")) else "passed")
                 junit[status] += 1
-        results = Counter()
+                junit_statuses[key] = status
+        results, allure_statuses, template_ids = Counter(), {}, set()
         for p in sorted((root / "allure-results").glob("*-result.json")):
             data = read(p)
             uuid, status = data["uuid"], data["status"]
             require(uuid and uuid not in seen and status in STATUSES, f"{p}: invalid result identity/status")
             seen.add(uuid)
+            key, template_id = allure_identity(data)
+            require(key not in allure_statuses, f"{module}: duplicate Allure test identity {key}")
+            if template_id is not None:
+                require(template_id not in template_ids, f"{module}: duplicate JUnit template invocation")
+                template_ids.add(template_id)
+            allure_statuses[key] = "failed" if status == "broken" else status
             results[status] += 1
+        require(junit_statuses.keys() == allure_statuses.keys(),
+                f"{module}: JUnit/Allure test identities differ")
+        require(junit_statuses == allure_statuses,
+                f"{module}: JUnit/Allure per-test outcomes differ")
         matched = Counter({"passed":results["passed"], "skipped":results["skipped"],
                            "failed":results["failed"] + results["broken"]})
         require(matched == junit and not results["unknown"], f"{module}: Allure {results} != JUnit {junit}")

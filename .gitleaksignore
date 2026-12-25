@@ -1,0 +1,5 @@
+# Historical test-only Juice Shop sessions. Each exception binds one finding to one immutable
+# generated Pages file and line; no source file, new artifact or new commit is exempt.
+f48ac31daf998f3936d4b1dec161f542fc7abec3:data/test-cases/3a0c5bde21774e58.json:generic-api-key:1
+f48ac31daf998f3936d4b1dec161f542fc7abec3:data/test-cases/4aa2de2a5fb3ba84.json:generic-api-key:1
+f48ac31daf998f3936d4b1dec161f542fc7abec3:data/test-cases/833caafd8996208f.json:generic-api-key:1

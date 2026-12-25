@@ -54,7 +54,7 @@ jobs:
             -e GIT_CONFIG_KEY_0=safe.directory \
             -e GIT_CONFIG_VALUE_0=/repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1 \
-            git /repo --redact --verbose
+            git /repo --redact --verbose --gitleaks-ignore-path /repo/.gitleaksignore
 
   api:
     name: API tests
@@ -75,8 +75,14 @@ jobs:
       - name: Collect this attempt's JUnit and Allure evidence
         if: ${{ !cancelled() }}
         run: python3 quality-gate/gate.py pack core api-tests
-      - uses: actions/upload-artifact@v7
+      - name: Screen raw test attachments before upload
+        id: screen
         if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD/evidence:/evidence:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
           name: evidence-${{ github.run_attempt }}-api-tests
           path: evidence/
@@ -102,8 +108,14 @@ jobs:
       - name: Collect this attempt's JUnit and Allure evidence
         if: ${{ !cancelled() }}
         run: python3 quality-gate/gate.py pack ui-tests
-      - uses: actions/upload-artifact@v7
+      - name: Screen raw test attachments before upload
+        id: screen
         if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD/evidence:/evidence:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
           name: evidence-${{ github.run_attempt }}-ui-tests
           path: evidence/
@@ -121,11 +133,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # No docker compose here: the tests build the service image and start it with Testcontainers.
       - run: ./gradlew :microservice-tests:test --no-daemon --console=plain
+      - name: Identify the exact pricing JAR exercised by the integration tests
+        working-directory: pricing-service/build/libs
+        run: |
+          sha256sum pricing-service.jar > pricing-service.jar.sha256
+          printf '%s/%s/%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > pricing.provenance
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-pricing-jar-${{ github.run_attempt }}
+          path: |
+            pricing-service/build/libs/pricing-service.jar
+            pricing-service/build/libs/pricing-service.jar.sha256
+            pricing-service/build/libs/pricing.provenance
+          if-no-files-found: error
       - name: Collect this attempt's JUnit and Allure evidence
         if: ${{ !cancelled() }}
         run: python3 quality-gate/gate.py pack microservice-tests
-      - uses: actions/upload-artifact@v7
+      - name: Screen raw test attachments before upload
+        id: screen
         if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD/evidence:/evidence:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
           name: evidence-${{ github.run_attempt }}-microservice-tests
           path: evidence/
@@ -142,20 +173,27 @@ jobs:
 
   pact:
     name: Checkout / pricing contract
+    needs: microservice
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/download-artifact@v8
         with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v6
+          name: verified-pricing-jar-${{ github.run_attempt }}
+          path: pricing-service/build/libs
+      - name: Verify JAR identity and digest
+        working-directory: pricing-service/build/libs
+        run: |
+          test "$(cat pricing.provenance)" = "$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          sha256sum -c pricing-service.jar.sha256
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r contract-tests/requirements.txt
       - run: bash contract-tests/run.sh
+        env:
+          USE_BUILT_PRICING_JAR: 'true'
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -220,6 +258,10 @@ jobs:
       - run: ./gradlew allureReport --no-daemon --console=plain
       - name: Compare final HTML statistics with raw evidence
         run: python3 quality-gate/gate.py seal
+      - name: Scan the exact report before publishing or uploading it
+        run: |
+          docker run --rm -v "$PWD/build/reports/allure-report/allureReport:/report:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /report --redact
       - uses: actions/upload-artifact@v7
         with:
           name: allure-report-${{ github.run_attempt }}

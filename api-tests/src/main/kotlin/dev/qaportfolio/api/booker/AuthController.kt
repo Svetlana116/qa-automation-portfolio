@@ -2,14 +2,16 @@ package dev.qaportfolio.api.booker
 
 import dev.qaportfolio.core.config.TestConfig
 import dev.qaportfolio.core.http.ApiClient
-import io.qameta.allure.Step
+import dev.qaportfolio.core.report.step
 import io.restassured.response.ValidatableResponse
 
 class AuthController(
     baseUrl: String = TestConfig.default.string("booker.base.url"),
-) : ApiClient(baseUrl) {
-    @Step("Request an auth token")
-    fun createToken(credentials: Credentials): ValidatableResponse = request().body(credentials).post(BookerEndpoint.AUTH.path).then()
+) : ApiClient(baseUrl, attachToReport = false) {
+    fun createToken(credentials: Credentials): ValidatableResponse =
+        step("Request an auth token") {
+            request().body(credentials).post(BookerEndpoint.AUTH.path).then()
+        }
 
     /** Token of the configured user; fails if the service does not issue one. */
     fun tokenOfConfiguredUser(): String =

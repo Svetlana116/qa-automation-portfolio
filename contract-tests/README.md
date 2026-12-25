@@ -8,7 +8,8 @@ for a rejected quote. This is a demonstration consumer, not an existing producti
 
 1. `test_consumer.py` starts Pact's HTTP mock and exercises the actual adapter in
    `pricing_client.py`; successful consumer execution writes a V3 Pact file.
-2. `run.sh` builds the actual provider JAR and starts its existing Dockerfile with a fresh
+2. `run.sh` builds the actual provider JAR (or explicitly accepts a validated prebuilt artifact)
+   and starts its existing Dockerfile with a fresh
    PostgreSQL 18 container in an isolated Compose project. The database is not published to the host.
    The provider must report healthy before verification begins.
 3. `test_provider.py` uses Pact's native verifier to replay the generated file against that
@@ -42,6 +43,15 @@ python -m pip install -r contract-tests/requirements.txt
 bash contract-tests/run.sh
 ```
 
+In CI, `USE_BUILT_PRICING_JAR=true bash contract-tests/run.sh` uses the exact current
+workflow-attempt JAR transferred from the microservice job at `pricing-service/build/libs/pricing-service.jar`.
+The runner validates archive integrity, the executable Spring Boot manifest, and the pricing application
+and controller classes before building the provider image, then records the artifact SHA-256 in
+`provider-jar.log`. CI separately verifies transferred artifact provenance. No implicit fallback or
+silent build skip occurs if the artifact is absent or invalid. Local runs build by default.
+Artifact structure controls can also run independently with `python -m unittest -v test_validate_provider_jar`
+from `contract-tests/`.
+
 The script uses a per-run Compose project, captures provider logs and removes the project and
 its test database volume on exit. It uses a randomly published loopback provider port to avoid
 conflicts with the other suites. To run the consumer alone without Docker or Java:
@@ -53,7 +63,7 @@ python -m unittest -v test_consumer
 
 Evidence is generated under `contract-tests/build/`: `consumer.log`, `pacts/*.json`,
 `compatible-verification.json`, `incompatible/*.json`, `incompatible-verification.json`,
-`health.json`, `provider.log`, and `verification.log`. The incompatible result must show
+`health.json`, `provider-jar.log`, `provider.log`, and `verification.log`. The incompatible result must show
 `result: false` even on a successful overall test run; that is an expected and asserted
 negative control, not a failing build. Generated evidence is not checked into source control.
 
