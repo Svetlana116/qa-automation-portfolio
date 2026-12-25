@@ -31,6 +31,17 @@ with `@Disabled` and documented the [expected responses](api-tests/README.md#spe
 Three companion tests verified the current behavior. All three passed. If a Petstore upgrade fixes
 a defect, the companion test fails, signaling that the contract test can be re-enabled.
 
+The [evidence gate](quality-gate) now includes the 13 core tests that were absent from that historical Allure snapshot. [Run #46's report job](https://github.com/Svetlana116/qa-automation-portfolio/actions/runs/51822042719/job/160211656182) reconciled 107 passed and 3 skipped across four modules. The extra 13 are existing tests, not newly discovered coverage.
+
+## Beyond green test counts
+
+| Question | Check and evidence |
+| --- | --- |
+| Would existing scenarios catch a pricing defect? | [Mutation campaign](mutation-tests): inject three isolated source changes, run unchanged business scenarios, and distinguish a killed mutant from an infrastructure failure. |
+| Can checkout still consume the pricing response? | [Brokerless Pact](contract-tests): generate the contract from two client interactions, replay it against the exact tested service JAR, then reject a deliberately incompatible type. |
+| Is a specific agent claim supported by this CI attempt? | [Offline verifier](ai-quality): compare a structured claim with independent run identity and raw JUnit records. Synthetic fixtures test the verifier, not the quality of a live model. |
+| Does this HTML describe this commit? | [Quality gate](quality-gate): verify all four modules by run, attempt, SHA, individual test identity and outcome, then reconcile the rendered totals. |
+
 ## Engineering decisions
 
 ### Verify when checkout can skip the carrier API
@@ -149,20 +160,17 @@ container. Each test that needs a customer creates a new one.
 
 ## Continuous integration
 
-The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes, pull requests, a daily
-schedule, and manual dispatch. It checks Kotlin style with ktlint, scans Git history with Gitleaks,
-and runs the three suites in parallel. The API job also runs the shared library's unit tests.
-The [Allure report](build.gradle.kts) includes only the API, UI, and pricing suites.
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes, pull requests, a daily schedule, and manual dispatch. Gradle jobs run the API, UI, pricing and core suites. Separate jobs handle code style, source-history secret scanning, mutation testing, Pact and offline evidence controls; these do not inflate the Allure totals.
 
-Only the [UI suite](ui-tests/build.gradle.kts) permits a retry, limited to one per test.
-The report job merges the results and restores trend history. It alone has write access. Pushes to `main`
-and scheduled runs on `main` update GitHub Pages. Other runs keep the report as a workflow artifact.
+Only the [UI suite](ui-tests/build.gradle.kts) permits a retry, limited to one per test. The report job requires fresh evidence from every module, checks each JUnit test against Allure, restores optional trend history and verifies the rendered statistics. Raw evidence and the exact final site are scanned for secrets before upload. Ambiguous retries are rejected rather than counted as a clean run. After a partial CI rerun, choose **Re-run all jobs** to produce one coherent attempt.
+
+Only the deployment job has Pages write permission. A successful non-demo push or scheduled run of the current `main` may replace the public report. Branches and PRs cannot deploy. A missing, stale or rejected report leaves the previous public deployment intact.
 
 <details>
 <summary>Inspect an intentional failure</summary>
 
 Run the workflow manually with `demo_failure` enabled to include one failing API test and one
-failing UI test. Download the `allure-report` artifact to inspect HTTP exchanges and browser
+failing UI test. If all evidence reconciles, download the `allure-report-<attempt>` artifact to inspect HTTP exchanges and browser
 evidence. These demos are excluded from normal runs and never replace the public report.
 
 To reproduce both failures locally, start the Compose services and run
@@ -173,8 +181,7 @@ To reproduce both failures locally, start the Compose services and run
 <details>
 <summary>Publish reports from a fork</summary>
 
-Keep the default workflow permissions read-only. After a push to `main` creates `gh-pages`,
-select **Settings → Pages → Deploy from a branch** and choose `gh-pages` and `/ (root)`.
+Keep default workflow permissions read-only. For native deployment, select **Settings → Pages → Build and deployment → Source → GitHub Actions**, restrict the `github-pages` environment to `main`, then use a green eligible main run. Existing sites need not delete the legacy branch. [GitHub publishing-source guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 Update the live report link and badges to point to your fork.
 
 </details>

@@ -1,0 +1,2 @@
+pact-python==4.3.0
+pact-python-ffi==0.5.14.0

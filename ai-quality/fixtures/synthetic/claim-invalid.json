@@ -1,0 +1,10 @@
+{
+  "run_id": "9001",
+  "attempt": 2,
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "check_id": "unit",
+  "module": "core",
+  "classname": "Example",
+  "test_name": "a",
+  "outcome": "GREEN"
+}

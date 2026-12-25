@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Scan the whole history with gitleaks
+      - name: Scan this revision's complete source history with gitleaks
         run: |
           docker run --rm \
             -v "$PWD:/repo" \
@@ -54,7 +54,7 @@ jobs:
             -e GIT_CONFIG_KEY_0=safe.directory \
             -e GIT_CONFIG_VALUE_0=/repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1 \
-            git /repo --redact --verbose
+            git /repo --log-opts=HEAD --redact
 
   api:
     name: API tests
@@ -72,11 +72,18 @@ jobs:
       - name: Service logs
         if: failure()
         run: docker compose logs --tail 200
+      - name: Collect this attempt's JUnit and Allure evidence
+        if: ${{ !cancelled() }}
+        run: python3 quality-gate/gate.py pack core api-tests
+      - name: Screen raw test attachments before upload
+        id: screen
+        if: ${{ !cancelled() }}
+        run: bash quality-gate/scan-report.sh evidence
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
-          name: allure-results-api-tests
-          path: api-tests/build/allure-results
+          name: evidence-${{ github.run_attempt }}-api-tests
+          path: evidence/
           if-no-files-found: error
 
   ui:
@@ -96,11 +103,18 @@ jobs:
       - name: Service logs
         if: failure()
         run: docker compose logs --tail 200
+      - name: Collect this attempt's JUnit and Allure evidence
+        if: ${{ !cancelled() }}
+        run: python3 quality-gate/gate.py pack ui-tests
+      - name: Screen raw test attachments before upload
+        id: screen
+        if: ${{ !cancelled() }}
+        run: bash quality-gate/scan-report.sh evidence
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
-          name: allure-results-ui-tests
-          path: ui-tests/build/allure-results
+          name: evidence-${{ github.run_attempt }}-ui-tests
+          path: evidence/
           if-no-files-found: error
 
   microservice:
@@ -115,25 +129,76 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # No docker compose here: the tests build the service image and start it with Testcontainers.
       - run: ./gradlew :microservice-tests:test --no-daemon --console=plain
+      - name: Identify the exact pricing JAR exercised by the integration tests
+        working-directory: pricing-service/build/libs
+        run: |
+          sha256sum pricing-service.jar > pricing-service.jar.sha256
+          printf '%s/%s/%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > pricing.provenance
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
-          name: allure-results-microservice-tests
-          path: microservice-tests/build/allure-results
+          name: verified-pricing-jar-${{ github.run_attempt }}
+          path: |
+            pricing-service/build/libs/pricing-service.jar
+            pricing-service/build/libs/pricing-service.jar.sha256
+            pricing-service/build/libs/pricing.provenance
+          if-no-files-found: error
+      - name: Collect this attempt's JUnit and Allure evidence
+        if: ${{ !cancelled() }}
+        run: python3 quality-gate/gate.py pack microservice-tests
+      - name: Screen raw test attachments before upload
+        id: screen
+        if: ${{ !cancelled() }}
+        run: bash quality-gate/scan-report.sh evidence
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
+        with:
+          name: evidence-${{ github.run_attempt }}-microservice-tests
+          path: evidence/
           if-no-files-found: error
 
-  report:
-    name: Allure report
-    needs: [api, ui, microservice]
-    # Build the report from whatever the test jobs produced, also when some of them failed.
-    if: ${{ !cancelled() }}
+  evidence-tests:
+    name: Evidence controls
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      # Only a regular run of main may replace the public report. Pull requests and
-      # demo-failure runs keep their report as an artifact, so the public one stays green.
-      PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -Bm unittest discover -s quality-gate -v
+      - run: python3 -Bm unittest discover -s ai-quality -v
+      - run: python3 -Bm unittest discover -s mutation-tests -v
+
+  pact:
+    name: Checkout / pricing contract
+    needs: microservice
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-pricing-jar-${{ github.run_attempt }}
+          path: pricing-service/build/libs
+      - name: Verify JAR identity and digest
+        working-directory: pricing-service/build/libs
+        run: |
+          test "$(cat pricing.provenance)" = "$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          sha256sum -c pricing-service.jar.sha256
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r contract-tests/requirements.txt
+      - run: bash contract-tests/run.sh
+        env:
+          USE_BUILT_PRICING_JAR: 'true'
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pact-evidence-${{ github.run_attempt }}
+          path: contract-tests/build/
+          if-no-files-found: error
+
+  mutations:
+    name: Pricing mutation campaign
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -141,60 +206,83 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
       - uses: gradle/actions/setup-gradle@v6
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: allure-results-api-tests
-          path: api-tests/build/allure-results
-        continue-on-error: true
-      - uses: actions/download-artifact@v8
-        with:
-          name: allure-results-ui-tests
-          path: ui-tests/build/allure-results
-        continue-on-error: true
-      - uses: actions/download-artifact@v8
-        with:
-          name: allure-results-microservice-tests
-          path: microservice-tests/build/allure-results
-        continue-on-error: true
-
-      - name: Fetch the previous report for trend history
-        uses: actions/checkout@v7
-        with:
-          ref: gh-pages
-          path: previous-report
-        continue-on-error: true
-      - name: Carry the history over
-        run: |
-          if [ -d previous-report/history ]; then
-            mkdir -p api-tests/build/allure-results/history
-            cp -r previous-report/history/. api-tests/build/allure-results/history/
-          else
-            echo "No previous history: this report starts the trend."
-          fi
-
-      - name: Generate the report
-        run: ./gradlew allureReport --no-daemon --console=plain
-
+      - run: python3 mutation-tests/run_mutations.py --output mutation-tests/build/results
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: allure-report
-          path: build/reports/allure-report/allureReport
+          name: mutation-evidence-${{ github.run_attempt }}
+          path: mutation-tests/build/results/
           if-no-files-found: error
 
-      - name: Publish to GitHub Pages
-        if: ${{ env.PUBLISH == 'true' }}
-        uses: peaceiris/actions-gh-pages@v4
+  report:
+    name: Verify and build Allure
+    needs: [api, ui, microservice]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: build/reports/allure-report/allureReport
-
-      - name: Summary
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: evidence-${{ github.run_attempt }}-*
+          path: evidence
+          merge-multiple: true
+      - name: Check all four modules against this run, attempt and commit
+        run: python3 quality-gate/gate.py collect
+      - uses: actions/upload-artifact@v7
+        with:
+          name: claim-inputs-${{ github.run_attempt }}
+          path: claim-inputs/
+          if-no-files-found: error
+      - name: Restore optional trend data from the last published site
+        env:
+          PAGE_ROOT: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          if [ "$PUBLISH" = "true" ]; then
-            pages_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
-            echo "### Allure report published: ${pages_url}" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "### Allure report: download the \`allure-report\` artifact of this run" >> "$GITHUB_STEP_SUMMARY"
-            echo "It is not published to GitHub Pages for pull requests, branches and demo-failure runs." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          mkdir -p core/build/allure-results/history
+          for name in categories-trend duration-trend history history-trend retry-trend; do
+            if curl --fail --silent --show-error --max-time 8 "$PAGE_ROOT/history/$name.json" -o "$RUNNER_TEMP/$name.json" &&
+               jq -e 'type=="array" or type=="object"' "$RUNNER_TEMP/$name.json" >/dev/null; then
+              cp "$RUNNER_TEMP/$name.json" core/build/allure-results/history/
+            fi
+          done
+      - run: ./gradlew allureReport --no-daemon --console=plain
+      - name: Compare final HTML statistics with raw evidence
+        run: python3 quality-gate/gate.py seal
+      - name: Scan the exact report before publishing or uploading it
+        run: bash quality-gate/scan-report.sh build/reports/allure-report/allureReport
+      - uses: actions/upload-artifact@v7
+        with:
+          name: allure-report-${{ github.run_attempt }}
+          path: build/reports/allure-report/allureReport/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && !inputs.demo_failure }}
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: build/reports/allure-report/allureReport/
+
+  publish:
+    name: Deploy verified main report
+    needs: [lint, secret-scan, api, ui, microservice, evidence-tests, mutations, pact, report]
+    if: ${{ success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && !inputs.demo_failure }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reject obsolete main commits
+        run: test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

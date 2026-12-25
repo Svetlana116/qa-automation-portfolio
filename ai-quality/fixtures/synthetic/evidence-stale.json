@@ -1,0 +1,12 @@
+{
+  "run_id": "9001",
+  "attempt": 1,
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reports": [
+    {
+      "check_id": "unit",
+      "module": "core",
+      "path": "raw.xml"
+    }
+  ]
+}

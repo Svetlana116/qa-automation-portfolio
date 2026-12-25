@@ -5,6 +5,7 @@ import com.codeborne.selenide.WebDriverRunner
 import dev.qaportfolio.ui.api.ShopSession
 import io.qameta.allure.Step
 import org.openqa.selenium.Cookie
+import org.openqa.selenium.JavascriptExecutor
 
 /** Entry points into the shop: how a test gets a browser on the right page in the right state. */
 object Shop {
@@ -26,7 +27,10 @@ object Shop {
         Selenide.open(BLANK_PAGE)
         dismissOverlays()
         // The same three places the front end writes to after a successful login.
-        Selenide.localStorage().setItem("token", session.token)
+        // Selenide's storage command interpolates its value into the public Allure step name.
+        // Pass the session only as a WebDriver argument, never as reportable step text.
+        val browser = WebDriverRunner.getWebDriver() as JavascriptExecutor
+        browser.executeScript("window.localStorage.setItem('token', arguments[0]);", session.token)
         Selenide.sessionStorage().setItem("bid", session.basketId.toString())
         addCookie("token", session.token)
         Selenide.open(path)
