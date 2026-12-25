@@ -19,4 +19,11 @@ Gradle records the exact class and testcase display name in JUnit XML. For ordin
 
 ### Public report hygiene
 
-Selenide used to put a disposable local Juice Shop session value into three generated Allure step names. The old static-site commit is immutable; the checked-in Gitleaks file names **only those three historical fingerprints**. It contains no credentials. The source now writes browser storage without recording the sensitive command arguments, and Restful-Booker calls carrying credentials or session cookies keep their HTTP bodies/parameters out of Allure. Scan both each worker's raw attachments and the assembled static site before upload, without the historical exceptions. Newly generated findings block publication; no branch, path, rule or detector is broadly excluded.
+Selenide used to put a disposable local Juice Shop session value into generated Allure step names. The source now writes browser storage without recording the sensitive command arguments. Restful-Booker calls carrying credentials or session cookies keep their HTTP bodies/parameters out of Allure.
+
+Gitleaks runs at two boundaries without an allowlist:
+
+1. Scan the full ancestry of the checked-out source commit (`git log HEAD`, full fetch), including merged code. Push and PR jobs each check their own revision. Unrelated, orphan histories such as the independently generated legacy `gh-pages` site are not source ancestors.
+2. Scan every worker's raw Gradle evidence before upload, and scan the actual generated site before it is uploaded or considered for deployment. A finding prevents release; logs list rule, path and line without printing the matched text.
+
+The previously published historical site was not rewritten by this change. Its previous findings were fixture session values from disposable localhost test containers, not credentials for the repository or a production system.

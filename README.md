@@ -1,156 +1,191 @@
-# QA Automation Portfolio
+# QA Automation Portfolio | Kotlin & JUnit
 
 [![CI](https://github.com/Svetlana116/qa-automation-portfolio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Svetlana116/qa-automation-portfolio/actions/workflows/ci.yml)
-[![Allure report](https://img.shields.io/badge/Allure-report-blue)](https://Svetlana116.github.io/qa-automation-portfolio/)
+[![Allure report](https://img.shields.io/badge/Allure-report-blue)](https://svetlana116.github.io/qa-automation-portfolio/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Test automation for three kinds of systems in one Kotlin/Gradle repository: a **REST API**, a
-**web UI** and a **microservice with a database and an external dependency**. Every system under
-test runs locally in Docker, so the tests behave the same on a laptop and in CI and never depend on
-somebody else's public host.
+I built this Kotlin framework to test REST APIs, browser workflows, and a Spring Boot pricing service.
+All four applications run locally in Docker, so I can reproduce CI failures without a shared demo server.
+For pricing, I use PostgreSQL for tax and discount data and WireMock to simulate carrier outages.
 
-<!-- Screenshot of the published Allure report goes here after the first CI run on main:
-![Allure report](docs/allure-report.png)
--->
+## CI results · December 25, 2026
 
-## What is inside
+**94 passed · 3 skipped · 0 failed · 0 broken** across 97 test cases in Allure.
+All six jobs passed in [GitHub Actions run #45](https://github.com/Svetlana116/qa-automation-portfolio/actions/runs/51781570124)
+on [`ee8be5f`](https://github.com/Svetlana116/qa-automation-portfolio/commit/ee8be5fcc56220b7ff4c367a5f6844de05987d50).
 
-| Module | What it tests | System under test | How it is tested |
-|---|---|---|---|
-| [`api-tests`](api-tests) | REST API | Swagger Petstore v3, Restful-Booker | Rest Assured, DTOs generated from OpenAPI, JSON Schema |
-| [`ui-tests`](ui-tests) | Web UI | OWASP Juice Shop | Selenide, Page Object, headless Chrome |
-| [`microservice-tests`](microservice-tests) | Business calculations and integrations | [`pricing-service`](pricing-service) (this repository) | Resource-driven scenarios, Testcontainers, WireMock |
-| [`core`](core) | Shared infrastructure | Configuration, cleanup, and data utilities | JUnit; included in Allure |
-| [`mutation-tests`](mutation-tests) | Can pricing scenarios detect realistic faults? | Three isolated, deliberately changed provider builds | Existing business assertions with unchanged fixtures |
-| [`contract-tests`](contract-tests) | Checkout ↔ pricing HTTP compatibility | Consumer client and the real pricing service | Local Pact generation, provider replay, incompatible-contract control |
-| [`ai-quality`](ai-quality) | Are structured test-result claims supported? | Offline examples and independent raw JUnit evidence | Deterministic verification; no live agent or API |
-| [`quality-gate`](quality-gate) | Is this report complete and current? | Four Gradle modules and the generated HTML | JUnit/Allure cross-check and publication controls |
+[Allure report for the latest published run](https://svetlana116.github.io/qa-automation-portfolio/) ·
+[December 25 snapshot](https://github.com/Svetlana116/qa-automation-portfolio/blob/f48ac31daf998f3936d4b1dec161f542fc7abec3/summary.json) ·
+[Results by test](https://github.com/Svetlana116/qa-automation-portfolio/blob/f48ac31daf998f3936d4b1dec161f542fc7abec3/data/behaviors.json)
 
-## Stack
+| Suite | Passed | Skipped | What the tests verify |
+| --- | ---: | ---: | --- |
+| [REST API](api-tests) | 39 | 3 | Petstore contracts, booking lifecycle, and authorization |
+| [Web UI](ui-tests) | 11 | 0 | Login, search, basket totals, and checkout through the payment screen in OWASP Juice Shop |
+| [Pricing service](microservice-tests) | 44 | 0 | Discounts, tax rounding, shipping thresholds, carrier failures, and input validation |
 
-Kotlin 2.4 · JDK 25 · Gradle 9 (Kotlin DSL, version catalog, convention plugins) · JUnit 6 ·
-Rest Assured 6 · AssertJ · Selenide 7 · Testcontainers 2 · WireMock 3 · OpenAPI Generator ·
-Allure 3 · Spring Boot 4 (system under test) · ktlint · GitHub Actions
+**Why three tests were skipped.** Petstore 1.0.29 returns HTTP 200 when creating a pet without
+a required `name`, creating one with an invalid `status`, or deleting an order that doesn't exist.
+I marked the three [contract tests](api-tests/src/test/kotlin/dev/qaportfolio/api/petstore/PetstoreSpecDeviationsTest.kt)
+with `@Disabled` and documented the [expected responses](api-tests/README.md#specification-deviations).
+Three companion tests verified the current behavior. All three passed. If a Petstore upgrade fixes
+a defect, the companion test fails, signaling that the contract test can be re-enabled.
+
+The [evidence gate](quality-gate) now includes the 13 core tests that were absent from that historical Allure snapshot. [Run #46's report job](https://github.com/Svetlana116/qa-automation-portfolio/actions/runs/51822042719/job/160211656182) reconciled 107 passed and 3 skipped across four modules. The extra 13 are existing tests, not newly discovered coverage.
+
+## Beyond green test counts
+
+| Question | Check and evidence |
+| --- | --- |
+| Would existing scenarios catch a pricing defect? | [Mutation campaign](mutation-tests): inject three isolated source changes, run unchanged business scenarios, and distinguish a killed mutant from an infrastructure failure. |
+| Can checkout still consume the pricing response? | [Brokerless Pact](contract-tests): generate the contract from two client interactions, replay it against the exact tested service JAR, then reject a deliberately incompatible type. |
+| Is a specific agent claim supported by this CI attempt? | [Offline verifier](ai-quality): compare a structured claim with independent run identity and raw JUnit records. Synthetic fixtures test the verifier, not the quality of a live model. |
+| Does this HTML describe this commit? | [Quality gate](quality-gate): verify all four modules by run, attempt, SHA, individual test identity and outcome, then reconcile the rendered totals. |
+
+## Engineering decisions
+
+### Verify when checkout can skip the carrier API
+
+The [pricing rules](pricing-service/README.md) grant free shipping when the discounted subtotal
+reaches 100.00. Checking only the total would miss an unnecessary carrier call that could delay checkout.
+
+| Scenario | Shipping charge | Expected carrier calls |
+| --- | ---: | ---: |
+| [99.99, one cent below the threshold](microservice-tests/src/test/resources/scenarios/shipping/one-cent-below-threshold.yaml) | 4.99 | 1 |
+| [100.00, exactly at the threshold](microservice-tests/src/test/resources/scenarios/shipping/exactly-at-threshold.yaml) | 0.00 | 0 |
+| [105.00 before a 10.00 discount](microservice-tests/src/test/resources/scenarios/shipping/threshold-uses-discounted-amount.yaml) | 4.99 | 1 |
+
+The [scenario runner](microservice-tests/src/main/kotlin/dev/qaportfolio/microservice/scenario/ScenarioRunner.kt) resets PostgreSQL and WireMock between
+cases, then checks the response and the call count. A [carrier timeout](microservice-tests/src/test/resources/scenarios/shipping/carrier-timeout.yaml)
+must produce `503 CARRIER_UNAVAILABLE`. An [eligible order](microservice-tests/src/test/resources/scenarios/shipping/carrier-outage-does-not-affect-free-shipping.yaml)
+still ships free during an outage.
+
+Each case is a YAML file. The [loader](microservice-tests/src/main/kotlin/dev/qaportfolio/microservice/scenario/ScenarioLoader.kt) rejects unknown fields
+and inconsistent expected totals before calling the service. Adding a case requires no Kotlin changes.
+
+### Check what happens after a rejected API request
+
+[BookingAuthorizationTest](api-tests/src/test/kotlin/dev/qaportfolio/api/booker/BookingAuthorizationTest.kt) covers `PUT`, `PATCH`,
+and `DELETE` with missing and forged tokens. Each case checks for HTTP 403, reads the booking back,
+and compares it with the original. This catches a service that rejects a request after changing data.
+
+For Petstore, [Gradle generates Kotlin models](api-tests/build.gradle.kts) from a versioned OpenAPI
+spec. [Negative tests](api-tests/src/test/kotlin/dev/qaportfolio/api/petstore/PetNegativeTest.kt) also send raw payloads to exercise
+inputs that typed models would prevent.
+
+### Keep browser failures easy to diagnose
+
+The [checkout test](ui-tests/src/test/kotlin/dev/qaportfolio/ui/CheckoutTest.kt) creates a customer,
+session, and address through the [shop API](ui-tests/src/main/kotlin/dev/qaportfolio/ui/api/ShopApi.kt). Selenide Page Objects then
+drive the basket, address selection, and delivery steps. The test stops at the payment screen
+without placing an order.
+
+A [JUnit extension](ui-tests/src/main/kotlin/dev/qaportfolio/ui/browser/BrowserExtension.kt) closes the browser after each test.
+On failure, it attaches the screenshot, page source, and URL to Allure when a browser is available.
 
 ## Architecture
 
+Kotlin 2.4 · JUnit 6 · Gradle 9 · REST Assured 6 · Selenide 7 · Spring Boot 4 · Testcontainers 2 ·
+WireMock 3 · Allure Java 3 · Allure Report 2
+
 ```mermaid
-flowchart LR
-    subgraph repo["This repository"]
-        core["core<br/>config · HTTP client · cleanup · Allure steps"]
-        api["api-tests"]
-        ui["ui-tests"]
-        ms["microservice-tests"]
-        pricing["pricing-service<br/>(Spring Boot)"]
-        api --> core
-        ui --> core
-        ms --> core
+flowchart TD
+    core["Shared Kotlin test infrastructure"]
+    core --> api["REST Assured"]
+    core --> ui["Selenide"]
+    core --> ms["JUnit pricing scenarios"]
+    subgraph compose["Docker Compose"]
+        pet["Petstore"]
+        book["Restful-Booker"]
+        shop["Juice Shop"]
     end
-
-    subgraph compose["docker compose"]
-        petstore["Petstore v3"]
-        booker["Restful-Booker"]
-        juice["Juice Shop"]
-    end
-
     subgraph tc["Testcontainers"]
-        pricingc["pricing-service image"]
-        pg[("PostgreSQL")]
-        wm["WireMock<br/>(carrier API)"]
-        pricingc --> pg
-        pricingc --> wm
+        pricing["Pricing service"]
+        db[("PostgreSQL")]
+        carrier["WireMock carrier API"]
+        pricing --> db
+        pricing --> carrier
     end
-
-    api -- HTTP --> petstore
-    api -- HTTP --> booker
-    ui -- "headless Chrome" --> juice
-    ms -- HTTP --> pricingc
-    ms -. "seed data, stubs" .-> pg
-    ms -.-> wm
-    pricing -. "built into" .-> pricingc
-
-    core & api & ui & ms --> allure["One Allure report<br/>core · API · UI · microservice"]
+    api --> pet
+    api --> book
+    ui --> shop
+    ms --> pricing
 ```
 
-## Run it in two minutes
+The shared [`core`](core) module provides an [HTTP client](core/src/main/kotlin/dev/qaportfolio/core/http/ApiClient.kt),
+[test data IDs](core/src/main/kotlin/dev/qaportfolio/core/data/IdSequence.kt), and [cleanup utilities](core/src/main/kotlin/dev/qaportfolio/core/cleanup/Cleanup.kt)
+for the test suites. The [Gradle conventions](buildSrc/src/main/kotlin/portfolio.test-conventions.gradle.kts)
+disable test result caching and clear old Allure results before each run.
 
-You need **JDK 25** and **Docker** (Docker Desktop on Windows/macOS). Chrome is needed for the UI
-tests only.
+[Design decisions](docs/DECISIONS.md) · [Dependency versions](gradle/libs.versions.toml) ·
+[Container setup](microservice-tests/src/main/kotlin/dev/qaportfolio/microservice/env/PricingEnvironment.kt)
+
+## Run locally
+
+Use **JDK 25** and **Docker with Compose**. The UI suite also needs Chrome by default.
+On Windows, replace `./gradlew` with `gradlew.bat`.
+
+Run the pricing scenarios on their own. Testcontainers builds the service image and starts its dependencies.
 
 ```bash
-docker compose up -d --wait      # Petstore, Restful-Booker, Juice Shop
-./gradlew test                   # all modules
-./gradlew allureReport           # build/reports/allure-report/allureReport/index.html
+./gradlew :microservice-tests:test
+```
+
+Run the full suite and generate the report from the repository root.
+
+```bash
+docker compose up -d --wait
+./gradlew test
+./gradlew allureReport
 docker compose down
 ```
 
-On Windows use `gradlew.bat` instead of `./gradlew`; everything else is the same.
+To view the report, serve `build/reports/allure-report/allureReport` over HTTP.
+With Python 3 installed, run the command below and open `http://127.0.0.1:8000/`.
 
-One module at a time:
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/reports/allure-report/allureReport
+```
 
-| Command | Needs `docker compose up` |
-|---|---|
-| `./gradlew :api-tests:test` | `petstore`, `restful-booker` |
-| `./gradlew :ui-tests:test` | `juice-shop` |
-| `./gradlew :microservice-tests:test` | nothing: Testcontainers starts everything |
+| Task | Command |
+| --- | --- |
+| Run the API suite | `docker compose up -d --wait petstore restful-booker` then `./gradlew :api-tests:test` |
+| Run the UI suite | `docker compose up -d --wait juice-shop` then `./gradlew :ui-tests:test` |
+| Watch the browser | `./gradlew :ui-tests:test -Pheadless=false` |
+| Use Firefox | `./gradlew :ui-tests:test -Pbrowser=firefox` |
 
-Useful switches:
-
-| Switch | Effect |
-|---|---|
-| `-Pheadless=false` | watch the browser while UI tests run |
-| `-Pbrowser=firefox` | another browser for UI tests |
-| `-PdemoFailure=true` | include the tests that fail on purpose (see below) |
-| `PETSTORE_BASE_URL`, `BOOKER_BASE_URL`, `UI_BASE_URL` | point a module at another address (see [`.env.example`](.env.example)) |
-
-## Where to look
-
-| Skill | Where to see it |
-|---|---|
-| API client design: controller + endpoints + DTO | [`PetController`](api-tests/src/main/kotlin/dev/qaportfolio/api/petstore/PetController.kt), [`ApiClient`](core/src/main/kotlin/dev/qaportfolio/core/http/ApiClient.kt) |
-| DTOs generated from a committed OpenAPI spec | [`api-tests/build.gradle.kts`](api-tests/build.gradle.kts) |
-| Negative and boundary API cases | [`PetNegativeTest`](api-tests/src/test/kotlin/dev/qaportfolio/api/petstore/PetNegativeTest.kt), [`StoreOrderTest`](api-tests/src/test/kotlin/dev/qaportfolio/api/petstore/StoreOrderTest.kt) |
-| Authorization, parameterized over operations | [`BookingAuthorizationTest`](api-tests/src/test/kotlin/dev/qaportfolio/api/booker/BookingAuthorizationTest.kt) |
-| Reporting a product defect instead of bending the test | [`PetstoreSpecDeviationsTest`](api-tests/src/test/kotlin/dev/qaportfolio/api/petstore/PetstoreSpecDeviationsTest.kt) |
-| Test data that is unique, reproducible and cleaned up | [`IdSequence`](core/src/main/kotlin/dev/qaportfolio/core/data/IdSequence.kt), [`Cleanup`](core/src/main/kotlin/dev/qaportfolio/core/cleanup/Cleanup.kt) |
-| Page Object with components, no sleeps | [`BasketPage`](ui-tests/src/main/kotlin/dev/qaportfolio/ui/pages/BasketPage.kt), [`CheckoutPages`](ui-tests/src/main/kotlin/dev/qaportfolio/ui/pages/CheckoutPages.kt) |
-| Preparing UI state through the API | [`ShopApi`](ui-tests/src/main/kotlin/dev/qaportfolio/ui/api/ShopApi.kt), [`Shop`](ui-tests/src/main/kotlin/dev/qaportfolio/ui/pages/Shop.kt) |
-| Screenshot and page source on any failure | [`BrowserExtension`](ui-tests/src/main/kotlin/dev/qaportfolio/ui/browser/BrowserExtension.kt) |
-| Resource-driven tests: a new file is a new test | [`scenarios/`](microservice-tests/src/test/resources/scenarios), [`ScenarioRunner`](microservice-tests/src/main/kotlin/dev/qaportfolio/microservice/scenario/ScenarioRunner.kt) |
-| Expected values derived from a documented rule | [`pricing-service/README.md`](pricing-service/README.md), [`tax/rounds-half-up.yaml`](microservice-tests/src/test/resources/scenarios/tax/rounds-half-up.yaml) |
-| Service + database + mocked dependency in containers | [`PricingEnvironment`](microservice-tests/src/main/kotlin/dev/qaportfolio/microservice/env/PricingEnvironment.kt) |
-| Configuration without hidden defaults | [`TestConfig`](core/src/main/kotlin/dev/qaportfolio/core/config/TestConfig.kt) |
-| Build logic: version catalog, convention plugins | [`gradle/libs.versions.toml`](gradle/libs.versions.toml), [`buildSrc`](buildSrc/src/main/kotlin) |
-| CI: parallel jobs, one report, history, least privilege | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-
-Why things are built this way: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Override service URLs with `PETSTORE_BASE_URL`, `BOOKER_BASE_URL`, or `UI_BASE_URL`
+(see [`.env.example`](.env.example)). Juice Shop retains test accounts until you recreate its
+container. Each test that needs a customer creates a new one.
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, once a day, and on demand:
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes, pull requests, a daily schedule, and manual dispatch. Gradle jobs run the API, UI, pricing and core suites. Separate jobs handle code style, source-history secret scanning, mutation testing, Pact and offline evidence controls; these do not inflate the Allure totals.
 
-- The Gradle jobs record JUnit and Allure evidence for the core, API, UI and pricing integration suites.
-- Separate jobs run code style, secret scanning, offline evidence controls, the Pact pair and the pricing mutation campaign. These checks have their own results and are **not added** to the Gradle test count.
-- The report compares the commit, run and attempt, module inventory, unmodified raw files, suite counts and skip budgets. Its final Allure statistics must match raw results; inspect `evidence.json` in the report. Ambiguous retries are rejected rather than counted as a clean run.
-- Only a successful non-demo push or scheduled run for the current `main` SHA can deploy. Branches and pull requests cannot deploy. Missing or contradictory evidence fails the gate and the previous public report stays in place. On a partial rerun, use **Re-run all jobs** to produce one coherent attempt.
+Only the [UI suite](ui-tests/build.gradle.kts) permits a retry, limited to one per test. The report job requires fresh evidence from every module, checks each JUnit test against Allure, restores optional trend history and verifies the rendered statistics. Raw evidence and the exact final site are scanned for secrets before upload. Ambiguous retries are rejected rather than counted as a clean run. After a partial CI rerun, choose **Re-run all jobs** to produce one coherent attempt.
 
-### Demonstrate a failure
+Only the deployment job has Pages write permission. A successful non-demo push or scheduled run of the current `main` may replace the public report. Branches and PRs cannot deploy. A missing, stale or rejected report leaves the previous public deployment intact.
 
-Start a manual run with **demo_failure** checked, or run `./gradlew test -PdemoFailure=true`. Two intentionally failing tests (API and UI) demonstrate diagnostic attachments. Raw test artifacts stay available; a demo run can produce a downloadable report if its evidence reconciles, but never replaces the public one.
+<details>
+<summary>Inspect an intentional failure</summary>
 
-### Publishing setup (repository owner, once after adopting this workflow)
+Run the workflow manually with `demo_failure` enabled to include one failing API test and one
+failing UI test. If all evidence reconciles, download the `allure-report-<attempt>` artifact to inspect HTTP exchanges and browser
+evidence. These demos are excluded from normal runs and never replace the public report.
 
-Keep default workflow permissions read-only. In **Settings → Pages → Build and deployment → Source** select **GitHub Actions** and restrict the `github-pages` deployment environment to `main`. The publishing job alone requests Pages write and OIDC permissions. Retain the existing site until a green run deploys; there is no need to delete the historical branch. See [GitHub's publishing-source guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+To reproduce both failures locally, start the Compose services and run
+`./gradlew test --continue -PdemoFailure=true`, then `./gradlew allureReport`.
 
-## Known limits
+</details>
 
-- The UI checkout test stops at the payment step and does not place an order.
-- Juice Shop has no API to delete a customer, so UI test users stay in the container until it is
-  recreated. Every test uses a new unique user, so runs do not affect each other.
-- Petstore deviates from its own specification in three places. They are documented as tests, see
-  [`api-tests`](api-tests#specification-deviations).
+<details>
+<summary>Publish reports from a fork</summary>
+
+Keep default workflow permissions read-only. For native deployment, select **Settings → Pages → Build and deployment → Source → GitHub Actions**, restrict the `github-pages` environment to `main`, then use a green eligible main run. Existing sites need not delete the legacy branch. [GitHub publishing-source guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+Update the live report link and badges to point to your fork.
+
+</details>
 
 ## License
 
-[MIT](LICENSE). The systems under test are third-party open-source projects with their own licenses;
-none of their code is part of this repository.
+[MIT](LICENSE) covers the code in this repository. Third-party applications retain their own licenses.
