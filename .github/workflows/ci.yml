@@ -78,9 +78,7 @@ jobs:
       - name: Screen raw test attachments before upload
         id: screen
         if: ${{ !cancelled() }}
-        run: |
-          docker run --rm -v "$PWD/evidence:/evidence:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+        run: bash quality-gate/scan-report.sh evidence
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
@@ -111,9 +109,7 @@ jobs:
       - name: Screen raw test attachments before upload
         id: screen
         if: ${{ !cancelled() }}
-        run: |
-          docker run --rm -v "$PWD/evidence:/evidence:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+        run: bash quality-gate/scan-report.sh evidence
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
@@ -152,9 +148,7 @@ jobs:
       - name: Screen raw test attachments before upload
         id: screen
         if: ${{ !cancelled() }}
-        run: |
-          docker run --rm -v "$PWD/evidence:/evidence:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /evidence --redact
+        run: bash quality-gate/scan-report.sh evidence
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.screen.outcome == 'success' }}
         with:
@@ -259,9 +253,7 @@ jobs:
       - name: Compare final HTML statistics with raw evidence
         run: python3 quality-gate/gate.py seal
       - name: Scan the exact report before publishing or uploading it
-        run: |
-          docker run --rm -v "$PWD/build/reports/allure-report/allureReport:/report:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1 dir /report --redact
+        run: bash quality-gate/scan-report.sh build/reports/allure-report/allureReport
       - uses: actions/upload-artifact@v7
         with:
           name: allure-report-${{ github.run_attempt }}

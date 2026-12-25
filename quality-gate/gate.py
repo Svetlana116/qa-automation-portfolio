@@ -32,7 +32,10 @@ def write(path, value):
 def files(root):
     paths = [p for directory in ("allure-results", "test-results/test")
              for p in (root / directory).rglob("*") if p.is_file()]
-    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    # Keep the digest explicitly typed. A path such as "...AuthTest.xml" used as
+    # its JSON key makes a plain file checksum indistinguishable from an auth secret.
+    return [{"path": str(p.relative_to(root)), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+            for p in sorted(paths)]
 
 
 def stamp(root, module, identity, demo):
