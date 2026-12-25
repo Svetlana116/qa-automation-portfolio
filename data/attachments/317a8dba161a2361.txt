@@ -1,0 +1,23 @@
+scenario: Free shipping is decided on the amount after discount
+rule: shipping
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: MINUS10, kind: FIXED, amount: 10, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: MINUS10
+  items:
+    - { sku: LAMP, unitPrice: 105.00, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 105.00  # above the threshold on its own
+    discount: 10.00
+    tax: 18.05        # 19% of 95.00
+    shipping: 4.99    # 105.00 - 10.00 = 95.00 < 100.00 -> carrier rate
+    total: 118.04     # 95.00 + 18.05 + 4.99
+  carrierCalls: 1

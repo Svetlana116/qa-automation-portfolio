@@ -1,0 +1,19 @@
+scenario: Subtotal of one item is unit price times quantity
+rule: subtotal
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 2 }
+expect:
+  status: 200
+  quote:
+    subtotal: 20.00   # 10.00 x 2
+    discount: 0.00    # no promo code
+    tax: 3.80         # 19% of 20.00
+    shipping: 4.99    # 20.00 < 100.00 -> carrier rate
+    total: 28.79      # 20.00 + 3.80 + 4.99

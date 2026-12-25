@@ -1,0 +1,19 @@
+scenario: Tax just below half a cent is rounded down
+rule: tax
+prepare:
+  taxRates:
+    - { region: XA, ratePercent: 5 }
+  carrier:
+    XA: { amount: 4.99 }
+request:
+  region: XA
+  items:
+    - { sku: MUG, unitPrice: 10.48, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 10.48
+    discount: 0.00
+    tax: 0.52         # 5% of 10.48 = 0.524 -> 0.52
+    shipping: 4.99
+    total: 15.99      # 10.48 + 0.52 + 4.99

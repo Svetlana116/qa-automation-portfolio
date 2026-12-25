@@ -1,0 +1,15 @@
+scenario: Promo code that does not exist is rejected
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: NOSUCHCODE
+  items:
+    - { sku: MUG, unitPrice: 50.00, quantity: 1 }
+expect:
+  status: 422
+  error: PROMO_NOT_FOUND

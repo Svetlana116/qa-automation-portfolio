@@ -1,0 +1,15 @@
+scenario: Region without a configured tax rate is rejected
+rule: tax
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    FR: { amount: 4.99 }
+request:
+  region: FR
+  items:
+    - { sku: MUG, unitPrice: 10.00, quantity: 1 }
+expect:
+  status: 422
+  error: UNKNOWN_REGION
+  carrierCalls: 0

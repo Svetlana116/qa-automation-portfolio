@@ -1,0 +1,22 @@
+scenario: Percent discount ending in half a cent is rounded up
+rule: discount
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  promoCodes:
+    - { code: SAVE10, kind: PERCENT, amount: 10, validFrom: 2030-01-01, validUntil: 2030-12-31 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  promoCode: SAVE10
+  items:
+    - { sku: BOOK, unitPrice: 33.35, quantity: 1 }
+expect:
+  status: 200
+  quote:
+    subtotal: 33.35
+    discount: 3.34    # 10% of 33.35 = 3.335 -> half up -> 3.34 (half even would give 3.34 too; see tax/rounds-half-up for the telling case)
+    tax: 5.70         # 19% of (33.35 - 3.34) = 19% of 30.01 = 5.7019 -> 5.70
+    shipping: 4.99
+    total: 40.70      # 30.01 + 5.70 + 4.99

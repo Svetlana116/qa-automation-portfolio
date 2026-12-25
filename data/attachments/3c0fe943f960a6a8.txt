@@ -1,0 +1,17 @@
+scenario: Unit price with three decimal places is rejected
+rule: validation
+prepare:
+  taxRates:
+    - { region: DE, ratePercent: 19 }
+  carrier:
+    DE: { amount: 4.99 }
+request:
+  region: DE
+  items:
+    - { sku: MUG, unitPrice: 9.999, quantity: 1 }
+expect:
+  status: 400
+  error: VALIDATION_FAILED
+  violations:
+    - "items[0].unitPrice must have at most 2 decimal places"
+  carrierCalls: 0
